@@ -1,0 +1,956 @@
+{
+  "action": {
+    "up": {
+      "transform": "$mutate({\"api\":$api,\"statement\":'mutation($payload:[' & $type & 'CreatePayloadInput!]!){data:create' & $type & '(payload:$payload){id}}',\"variables\":{\"payload\":[$.{\"create\":$}]}}).data.id",
+      "bindings": {
+        "api": "application",
+        "type": "DataFlowVersion"
+      }
+    },
+    "down": {
+      "transform": "$",
+      "bindings": {}
+    }
+  },
+  "payload": [
+    {
+      "id": "cknja5ck0002x0j8r7jbod5tu",
+      "number": "0.0.5",
+      "description": "",
+      "dataFlowId": "fedExCreateShipment",
+      "flow": {
+        "id": "cknja5ck0002x0j8r7jbod5tu",
+        "name": "FedEx Create Shipment",
+        "type": "Integration",
+        "nodes": [
+          {
+            "id": "665506a9-6018-4704-8070-be73ec607fdd",
+            "name": "Request",
+            "type": "request",
+            "data": {
+              "nextNodes": [
+                "0111e2b5-5fa9-40cf-b3d3-7cad9f3e0d47"
+              ]
+            },
+            "debug": {
+              "breakpointEnabled": false
+            }
+          },
+          {
+            "id": "ab64e247-ed9d-49a6-baa6-825f2086020f",
+            "name": "Response",
+            "type": "response",
+            "data": {
+              "responseTransform": "$",
+              "nextNodes": []
+            },
+            "debug": {
+              "breakpointEnabled": false
+            }
+          },
+          {
+            "id": "0111e2b5-5fa9-40cf-b3d3-7cad9f3e0d47",
+            "name": "Set Context",
+            "type": "setContext",
+            "data": {
+              "nextNodes": [
+                "4d21ccd5-0fc9-4ac2-9ff0-b5eda2c63c26"
+              ],
+              "transform": "{\n  \"parameters\": $\n}"
+            },
+            "debug": {
+              "breakpointEnabled": false
+            }
+          },
+          {
+            "id": "2f96574c-f03e-4ffa-811f-70914d4cd3ea",
+            "name": "Create Shipment",
+            "type": "transform",
+            "data": {
+              "nextNodes": [
+                "ec596b05-a188-44cc-aa5b-f55e7df683b5"
+              ],
+              "transform": "(\n  $masterShipment := $integrate({\n    \"request\": {\n      \"connectionId\": $state.context.parameters.connectionId,\n      \"options\": { \"returnErrors\": true },\n      \"payload\": [$state.context.request[0]]\n    }\n  }).request[0];\n\n  $not($isNilOrEmpty($masterShipment.Errors)) or $masterShipment.HighestSeverity = 'ERROR' or $count($state.context.request) = 1\n    ? $masterShipment \n    : (\n      $masterTracking := $masterShipment.CompletedShipmentDetail.MasterTrackingId;\n\n      $packageRequests := $dropFirst($state.context.request, 1)\n        ~> | $ | {\n          \"data\": data\n            ~> $replace(?, \"{{TrackingIdType}}\", $masterTracking.TrackingIdType)\n            ~> $replace(?, \"{{TrackingNumber}}\", $masterTracking.TrackingNumber)\n        } |;\n\n      $append([\n        $masterShipment\n      ], $integrate({\n        \"request\": {\n          \"connectionId\": $state.context.parameters.connectionId,\n          \"options\": { \"returnErrors\": true },\n          \"payload\": $packageRequests\n        }\n      }).request)\n    )  \n)",
+              "transformBehavior": "destructive"
+            },
+            "debug": {
+              "breakpointEnabled": false
+            }
+          },
+          {
+            "id": "ec596b05-a188-44cc-aa5b-f55e7df683b5",
+            "name": "Transform Response",
+            "type": "transform",
+            "data": {
+              "nextNodes": [
+                "ab64e247-ed9d-49a6-baa6-825f2086020f"
+              ],
+              "transform": "(\n  $errors := $coalesce([\n    Errors.($omit($, [\"request\"])),\n    Notifications[Severity = \"ERROR\"],\n    `v19:Notifications`[`v19:Severity` = \"ERROR\"].{\n      \"Severity\": `v19:Severity`,\n      \"Source\": `v19:Source`,\n      \"Code\": `v19:Code`,\n      \"Message\": `v19:Message`\n    }\n  ]);\n\n  $lastPackage := $last($);\n\n  {\n    \"raw\": {\n      \"request\": $state.context.request,\n      \"response\": $\n    },\n    \"errors\": $not($isNilOrEmpty($errors)) ? [$errors],\n    \"error\": $not($isNilOrEmpty($errors)),\n    \"request\": $state.context.parameters,\n    \"response\": $lastPackage.CompletedShipmentDetail.{\n      \"trackingNumber\": MasterTrackingId.TrackingNumber,\n      \"charges\": ShipmentRating.ShipmentRateDetails.{\n        \"totalCharges\": TotalNetChargeWithDutiesAndTaxes.{\n          \"value\": $number(Amount),\n          /* TODO: Look up unit based on CurrencyCode */\n          \"unitId\": \"usDollar\"\n        }\n      },\n      \"packageLabels\": [$$.CompletedShipmentDetail.CompletedPackageDetails.{\n        \"trackingNumber\": TrackingIds.TrackingNumber,\n        \"label\": Label.{\n          \"data\": $base64decode(Parts.Image),\n          \"format\": ImageType\n        }\n      }]\n    }\n  }\n)"
+            },
+            "debug": {
+              "breakpointEnabled": false
+            }
+          },
+          {
+            "id": "6b68b441-4d3a-4823-9ee5-8440a0f5106d",
+            "name": "Format Requests",
+            "type": "mergeContext",
+            "data": {
+              "transform": "(\n  $formatAddress := function($address) {\n    '<Address>\n      ' & $join($address.lines[[0..1]].('<StreetLines>' & $ & '</StreetLines>'), \"\\n\") & '\n      <City>' & $address.city & '</City>\n      <StateOrProvinceCode>' & $address.state & '</StateOrProvinceCode>\n      <PostalCode>' & $address.postalCode & '</PostalCode>\n      <CountryCode>' & $address.country & '</CountryCode>\n      <Residential>' & ($address.residential = true ? '1' : '0') & '</Residential>\n    </Address>'\n  };\n  \n  $formatContact := function($contact) {\n    '<Contact>\n      <CompanyName>' & $contact.name & '</CompanyName>\n      <PhoneNumber>' & $replace($contact.phoneNumber, /\\D/, '') & '</PhoneNumber>\n    </Contact>'\n  };\n  \n  $getWeightUnit := function($unit) {(\n    $unit := $uppercase($coalesce([$unit, 'LB']));\n    \n    $unit = 'LB' or $unit = 'LBS'\n        ? 'LB'\n      : $unit = 'KG' or $unit = 'KGS'\n        ? 'KG'\n      : $unit\n  )};\n  \n  $getReferenceType := function($type) {\n    $type = 'purchaseOrderNumber'\n      ? 'P_O_NUMBER'\n      : 'CUSTOMER_REFERENCE'\n  };\n  \n  $connection := $state.context.connection;\n  $shipment := $state.context.parameters.shipment;\n  $shipperAccount := $shipment.integratedCarrierConnectionConfiguration.shipperIntegratedCarrierAccount;\n  \n  $shipFrom := $coalesce([$shipment.shipFrom, $shipperAccount]);\n  \n  $shipTo := $shipment.shipTo;\n  \n  $billToAccount := $shipment.integratedCarrierBillToAccount;\n  \n  $service := $shipment.integratedCarrierService;\n  \n  $packages := $shipment.packageDefinitions;\n\n  {\n    \"request\": $packages#$sequenceNumber.{\n      \"action\": \"POST\",\n      \"data\":'\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ProcessShipmentRequest xmlns=\"http://fedex.com/ws/ship/v19\">\n  <WebAuthenticationDetail>\n    <UserCredential>\n      <Key>' & $connection.credentials.userCredentials.key & '</Key>\n      <Password>' & $connection.credentials.userCredentials.password & '</Password>\n    </UserCredential>\n  </WebAuthenticationDetail>\n  <ClientDetail>\n    <AccountNumber>' & $shipperAccount.accountNumber & '</AccountNumber>\n    <MeterNumber>' & $shipperAccount.meterNumber & '</MeterNumber>\n    <IntegratorId>MFGx</IntegratorId>\n  </ClientDetail>\n  <Version>\n    <ServiceId>ship</ServiceId>\n    <Major>19</Major>\n    <Intermediate>0</Intermediate>\n    <Minor>0</Minor>\n  </Version>\n  <RequestedShipment>\n    <ShipTimestamp>' & $moment().format() & '</ShipTimestamp>\n    <DropoffType>REGULAR_PICKUP</DropoffType>\n    <ServiceType>' & $service.code & '</ServiceType>\n    <PackagingType>YOUR_PACKAGING</PackagingType>\n      <Shipper>\n        ' & $formatContact($shipFrom) & '\n        ' & $formatAddress($shipFrom.address) & '\n      </Shipper>\n      <Recipient>\n        ' & $formatContact($shipTo) & '\n        ' & $formatAddress($shipTo.address) & '\n      </Recipient>\n      <ShippingChargesPayment>\n        <PaymentType>' & $billToAccount.integratedCarrierBillingType.code & '</PaymentType>\n        <Payor>\n          <ResponsibleParty>\n            <AccountNumber>' & $billToAccount.accountNumber & '</AccountNumber>\n            ' & $formatContact($billToAccount) & '\n            ' & $formatAddress($billToAccount.address) & '\n          </ResponsibleParty>\n        </Payor>\n      </ShippingChargesPayment>\n      <LabelSpecification>\n        <LabelFormatType>COMMON2D</LabelFormatType>\n        <ImageType>ZPLII</ImageType>\n        <LabelStockType>STOCK_4X6</LabelStockType>\n        <LabelPrintingOrientation>TOP_EDGE_OF_TEXT_FIRST</LabelPrintingOrientation>\n      </LabelSpecification>\n      <RateRequestTypes>ACCOUNT</RateRequestTypes>\n      ' & (\n        $sequenceNumber = 0\n          ? '<MasterTrackingId />\n            <PackageCount>' & $count($packages) & '</PackageCount>'\n          : '<MasterTrackingId>\n              <TrackingIdType>{{TrackingIdType}}</TrackingIdType>\n              <TrackingNumber>{{TrackingNumber}}</TrackingNumber>\n            </MasterTrackingId>\n            <PackageCount>1</PackageCount>'\n      ) & '\n      <RequestedPackageLineItems>\n        <SequenceNumber>' & $string($sequenceNumber + 1) & '</SequenceNumber>\n        <Weight>\n          <Units>' & $getWeightUnit(weight.unit.code) & '</Units>\n          <Value>' & $string(weight.value) & '</Value>\n        </Weight>\n        ' & (dimensions\n            ? '<Dimensions>\n              <Length>' & $string(dimensions.length.value) & '</Length>\n              <Width>' & $string(dimensions.width.value) & '</Width>\n              <Height>' & $string(dimensions.height.value) & '</Height>\n              <Units>' & (dimensions.length.unit.code ? $uppercase(dimensions.length.unit.code) : \"IN\") & '</Units>\n            </Dimensions>' \n            : '') & '        \n         ' & $join(referenceNumbers.(\n           '<CustomerReferences>\n              <CustomerReferenceType>' & $getReferenceType(type) & '</CustomerReferenceType>\n              <Value>'& value & '</Value>\n           </CustomerReferences>'\n         ), \"\\n\") & '\n      </RequestedPackageLineItems>  \n  </RequestedShipment>\n</ProcessShipmentRequest>'\n    }\n  }\n)",
+              "nextNodes": [
+                "2f96574c-f03e-4ffa-811f-70914d4cd3ea"
+              ]
+            },
+            "debug": {
+              "breakpointEnabled": false
+            }
+          },
+          {
+            "id": "4d21ccd5-0fc9-4ac2-9ff0-b5eda2c63c26",
+            "name": "Get Connection",
+            "type": "query",
+            "data": {
+              "api": "application",
+              "variablesTransform": "{\n  \"id\": $state.context.parameters.connectionId\n}",
+              "query": "query getConnection($id: String!){\n  connection(where: { id: {_eq: $id}}) {\n    edges{\n      node{\n        options\n        credentials\n      }\n    }\n  }\n}",
+              "nextNodes": [
+                "d9f4cfc5-e6a6-4c01-832b-12652b2be870"
+              ]
+            },
+            "debug": {
+              "breakpointEnabled": false
+            }
+          },
+          {
+            "id": "d9f4cfc5-e6a6-4c01-832b-12652b2be870",
+            "name": "Merge Connection",
+            "type": "mergeContext",
+            "data": {
+              "transform": "{\n  \"connection\": connection.edges[0].node\n}",
+              "nextNodes": [
+                "6b68b441-4d3a-4823-9ee5-8440a0f5106d"
+              ]
+            },
+            "debug": {
+              "breakpointEnabled": false
+            }
+          }
+        ],
+        "version": "0.0.6"
+      },
+      "diagram": {
+        "id": "cknja5ck0002x0j8r7jbod5tu",
+        "offsetX": 9.49,
+        "offsetY": 202.16,
+        "zoom": 86.67,
+        "gridSize": 5,
+        "layers": [
+          {
+            "id": "e50097df-71c4-44e3-b001-502121f8cefd",
+            "type": "diagram-links",
+            "isSvg": true,
+            "transformed": true,
+            "models": {
+              "1c06e067-fca1-421f-87b6-71d2592e5ae3": {
+                "points": [
+                  {
+                    "id": "40cb2b30-58d2-4b08-b741-dbabe67ca277",
+                    "type": "point",
+                    "x": 203.98,
+                    "y": 94.5
+                  },
+                  {
+                    "id": "05c917cf-8029-4185-a675-131f0159ec7a",
+                    "type": "point",
+                    "x": 254,
+                    "y": 154
+                  }
+                ],
+                "id": "1c06e067-fca1-421f-87b6-71d2592e5ae3",
+                "type": "default",
+                "selected": false,
+                "source": "93ca4829-ef0c-4f9b-903c-842af303de24",
+                "sourcePort": "ckn9blxoj00553b642guu64rn",
+                "target": "0111e2b5-5fa9-40cf-b3d3-7cad9f3e0d47",
+                "targetPort": "ckn9blxoo005x3b64y8vwf663",
+                "labels": [],
+                "width": 3,
+                "curvyness": 50
+              },
+              "9487fdbf-59f8-40c9-ab5d-bd010505bd23": {
+                "points": [
+                  {
+                    "id": "da5ec849-a72e-46ae-9a67-82899cedc359",
+                    "type": "point",
+                    "x": 204,
+                    "y": 218.5
+                  },
+                  {
+                    "id": "ea46ab72-3c0b-4848-a11f-1cf05e6e2559",
+                    "type": "point",
+                    "x": 254,
+                    "y": 154
+                  }
+                ],
+                "id": "9487fdbf-59f8-40c9-ab5d-bd010505bd23",
+                "type": "default",
+                "selected": false,
+                "source": "665506a9-6018-4704-8070-be73ec607fdd",
+                "sourcePort": "ckn9blxol005b3b64zkb2wl20",
+                "target": "0111e2b5-5fa9-40cf-b3d3-7cad9f3e0d47",
+                "targetPort": "ckn9blxoo005x3b64y8vwf663",
+                "labels": [],
+                "width": 3,
+                "curvyness": 50
+              },
+              "f3fe20eb-5bf3-4557-8dac-731893393356": {
+                "points": [
+                  {
+                    "id": "89b12e47-af8c-48b7-9001-97d610c89a6f",
+                    "type": "point",
+                    "x": 1224,
+                    "y": 154.5
+                  },
+                  {
+                    "id": "926cbf0e-b45f-47ce-88f8-7d85abc304cb",
+                    "type": "point",
+                    "x": 1275,
+                    "y": 154.5
+                  }
+                ],
+                "id": "f3fe20eb-5bf3-4557-8dac-731893393356",
+                "type": "default",
+                "selected": false,
+                "source": "2f96574c-f03e-4ffa-811f-70914d4cd3ea",
+                "sourcePort": "ckn9blxor006b3b6403a5derk",
+                "target": "ec596b05-a188-44cc-aa5b-f55e7df683b5",
+                "targetPort": "ckn9blxou006l3b64mqjim5lb",
+                "labels": [],
+                "width": 3,
+                "curvyness": 50
+              },
+              "d6a9365d-7d31-4c71-bf37-0ed9bcb486b1": {
+                "points": [
+                  {
+                    "id": "119ad8a0-2130-4d89-a09c-f8b78e86a5c9",
+                    "type": "point",
+                    "x": 1432.44,
+                    "y": 154.5
+                  },
+                  {
+                    "id": "2071b8f9-3c26-44d3-bc31-1364072decd1",
+                    "type": "point",
+                    "x": 1481.44,
+                    "y": 154
+                  }
+                ],
+                "id": "d6a9365d-7d31-4c71-bf37-0ed9bcb486b1",
+                "type": "default",
+                "selected": false,
+                "source": "ec596b05-a188-44cc-aa5b-f55e7df683b5",
+                "sourcePort": "ckn9blxou006n3b64dzmpe3wk",
+                "target": "ab64e247-ed9d-49a6-baa6-825f2086020f",
+                "targetPort": "ckn9blxom005l3b64eg514vvs",
+                "labels": [],
+                "width": 3,
+                "curvyness": 50
+              },
+              "8a9456d0-c5c4-436e-b5c0-1cf932d51ffe": {
+                "points": [
+                  {
+                    "id": "383b56bf-4b6c-491b-a61d-82b063d51416",
+                    "type": "point",
+                    "x": 408,
+                    "y": 154
+                  },
+                  {
+                    "id": "1bbdd237-2517-4fe9-89b4-99dee3aa29d3",
+                    "type": "point",
+                    "x": 458,
+                    "y": 154
+                  }
+                ],
+                "id": "8a9456d0-c5c4-436e-b5c0-1cf932d51ffe",
+                "type": "default",
+                "selected": false,
+                "source": "0111e2b5-5fa9-40cf-b3d3-7cad9f3e0d47",
+                "sourcePort": "ckn9blxoo005z3b647kxi9xdk",
+                "target": "4d21ccd5-0fc9-4ac2-9ff0-b5eda2c63c26",
+                "targetPort": "cknam0o8h00a33b649wc6g2gg",
+                "labels": [],
+                "width": 3,
+                "curvyness": 50
+              },
+              "8f2ee8f9-359a-42c7-88ba-b09291bb2a39": {
+                "points": [
+                  {
+                    "id": "88a2df2e-6409-4b8c-bf9a-ab6697d6eed4",
+                    "type": "point",
+                    "x": 612,
+                    "y": 154
+                  },
+                  {
+                    "id": "ce8be2c2-4436-4d47-9654-17097909f47e",
+                    "type": "point",
+                    "x": 660,
+                    "y": 154.5
+                  }
+                ],
+                "id": "8f2ee8f9-359a-42c7-88ba-b09291bb2a39",
+                "type": "default",
+                "selected": false,
+                "source": "4d21ccd5-0fc9-4ac2-9ff0-b5eda2c63c26",
+                "sourcePort": "cknam0o8h00a53b640sdcn7ar",
+                "target": "d9f4cfc5-e6a6-4c01-832b-12652b2be870",
+                "targetPort": "cknam2fmi00by3b648d5cskmd",
+                "labels": [],
+                "width": 3,
+                "curvyness": 50
+              },
+              "7bc3f280-7e22-4d59-9bba-7253e08ec9dc": {
+                "points": [
+                  {
+                    "id": "fa7b9e19-06fd-43fb-af3d-d25f68c00a04",
+                    "type": "point",
+                    "x": 814,
+                    "y": 154.5
+                  },
+                  {
+                    "id": "10480b44-c330-4e7c-86f5-c64c625a685d",
+                    "type": "point",
+                    "x": 865,
+                    "y": 154.5
+                  }
+                ],
+                "id": "7bc3f280-7e22-4d59-9bba-7253e08ec9dc",
+                "type": "default",
+                "selected": false,
+                "source": "d9f4cfc5-e6a6-4c01-832b-12652b2be870",
+                "sourcePort": "cknam2fmi00c03b64e2983ms7",
+                "target": "6b68b441-4d3a-4823-9ee5-8440a0f5106d",
+                "targetPort": "ckn9blxow006x3b64hs9twtsg",
+                "labels": [],
+                "width": 3,
+                "curvyness": 50
+              },
+              "511f3172-b1f4-4f3d-b743-ba02ad9bee1e": {
+                "points": [
+                  {
+                    "id": "70c21976-654c-4836-907d-96f819e33244",
+                    "type": "point",
+                    "x": 1019,
+                    "y": 154.5
+                  },
+                  {
+                    "id": "b9062242-ca2d-4949-82be-983957f7879b",
+                    "type": "point",
+                    "x": 1070,
+                    "y": 154.5
+                  }
+                ],
+                "id": "511f3172-b1f4-4f3d-b743-ba02ad9bee1e",
+                "type": "default",
+                "selected": false,
+                "source": "6b68b441-4d3a-4823-9ee5-8440a0f5106d",
+                "sourcePort": "ckn9blxow006z3b64ce4oc72a",
+                "target": "2f96574c-f03e-4ffa-811f-70914d4cd3ea",
+                "targetPort": "ckn9blxor00693b64enmk3a4t",
+                "labels": [],
+                "width": 3,
+                "curvyness": 50
+              }
+            }
+          },
+          {
+            "id": "cd363e93-90f5-41ce-bb30-592289023d0b",
+            "type": "diagram-nodes",
+            "isSvg": false,
+            "transformed": true,
+            "models": {
+              "93ca4829-ef0c-4f9b-903c-842af303de24": {
+                "id": "93ca4829-ef0c-4f9b-903c-842af303de24",
+                "type": "debugSource",
+                "selected": true,
+                "x": 50,
+                "y": 55,
+                "ports": [
+                  {
+                    "id": "ckn9blxoj00553b642guu64rn",
+                    "type": "default",
+                    "x": 195.98,
+                    "y": 86.5,
+                    "name": "ckn9blxoj00563b640th6f4mo",
+                    "parentNode": "93ca4829-ef0c-4f9b-903c-842af303de24",
+                    "links": [
+                      "1c06e067-fca1-421f-87b6-71d2592e5ae3"
+                    ],
+                    "in": false,
+                    "groupIndex": null,
+                    "groupPath": null,
+                    "fieldLabel": "Output",
+                    "fieldPath": "data.nextNodes"
+                  }
+                ],
+                "data": {
+                  "payload": {
+                    "connectionId": "ckn99qf8m000y0i9g803s1ktc",
+                    "sandbox": true,
+                    "shipment": {
+                      "id": "plex-6662902",
+                      "number": "BN00095",
+                      "description": null,
+                      "shipTo": {
+                        "name": "GMPT WARREN TRANS 6 SPEED",
+                        "phoneNumber": "888-867-5309",
+                        "residential": true,
+                        "address": {
+                          "lines": [
+                            "BAY LOGISTICS\r",
+                            "CISCO CODE 51099\r",
+                            "9450 BUFFALO"
+                          ],
+                          "city": "HAMTRAMCK",
+                          "state": "MI",
+                          "postalCode": "48212",
+                          "country": "US"
+                        }
+                      },
+                      "shipToAddress": {
+                        "lines": [
+                          "BAY LOGISTICS\r",
+                          "CISCO CODE 51099\r",
+                          "9450 BUFFALO"
+                        ],
+                        "city": "HAMTRAMCK",
+                        "state": "MI",
+                        "postalCode": "48212",
+                        "country": "US"
+                      },
+                      "shipFrom": {
+                        "name": "Cumulus Consulting, LLC",
+                        "phoneNumber": "844-2CLOUD9",
+                        "address": {
+                          "lines": [
+                            "3205 Whites Creek Pike"
+                          ],
+                          "city": "Nashville",
+                          "state": "TN",
+                          "postalCode": "37207",
+                          "country": "US"
+                        }
+                      },
+                      "shipFromAddress": {
+                        "lines": [
+                          "3205 Whites Creek Pike"
+                        ],
+                        "city": "Nashville",
+                        "state": "TN",
+                        "postalCode": "37207",
+                        "country": "US"
+                      },
+                      "packageDefinitions": [
+                        {
+                          "referenceNumbers": [
+                            {
+                              "type": "purchaseOrderNumber",
+                              "value": "PO0001"
+                            },
+                            {
+                              "type": "customerReferenceNumber",
+                              "value": "S010471"
+                            }
+                          ],
+                          "weight": {
+                            "value": 58,
+                            "unit": {
+                              "id": "pounds",
+                              "label": "lbs",
+                              "code": "lbs"
+                            }
+                          }
+                        },
+                        {
+                          "referenceNumbers": [
+                            {
+                              "type": "serialNumber",
+                              "value": "S010472"
+                            }
+                          ],
+                          "weight": {
+                            "value": 58,
+                            "unit": {
+                              "id": "pounds",
+                              "label": "lbs",
+                              "code": "lbs"
+                            }
+                          }
+                        },
+                        {
+                          "referenceNumbers": [
+                            {
+                              "type": "customerReferenceNumber",
+                              "value": "S010473"
+                            }
+                          ],
+                          "weight": {
+                            "value": 58,
+                            "unit": {
+                              "id": "pounds",
+                              "label": "lbs",
+                              "code": "lbs"
+                            }
+                          }
+                        }
+                      ],
+                      "trackingNumber": "",
+                      "integratedCarrierConnectionConfiguration": {
+                        "id": "ckn9bnkb300160i9g9hti5crw",
+                        "name": "Cumulus FedEx",
+                        "productionConnectionId": "ckn99w4px00080i838y63e1vy",
+                        "sandboxConnectionId": "ckn99qf8m000y0i9g803s1ktc",
+                        "shipperIntegratedCarrierAccount": {
+                          "name": "Cumulus FedEx",
+                          "accountNumber": "",
+                          "meterNumber": "",
+                          "phoneNumber": "",
+                          "integratedCarrierBillingType": {
+                            "name": "FedEx Shipper",
+                            "code": "SENDER"
+                          },
+                          "address": {
+                            "lines": [
+                              "5877 John R. Rd."
+                            ],
+                            "city": "Troy",
+                            "state": "MI",
+                            "postalCode": "48317",
+                            "country": "US"
+                          }
+                        }
+                      },
+                      "integratedCarrierService": {
+                        "id": "ckn9bc8vg000c0i83966tcqvj",
+                        "name": "FedEx Ground",
+                        "code": "FEDEX_GROUND"
+                      },
+                      "integratedCarrierBillToAccount": {
+                        "name": "Cumulus FedEx",
+                        "accountNumber": "",
+                        "meterNumber": "",
+                        "phoneNumber": "",
+                        "integratedCarrierBillingType": {
+                          "name": "FedEx Shipper",
+                          "code": "SENDER"
+                        },
+                        "address": {
+                          "lines": [
+                            "5877 John R. Rd."
+                          ],
+                          "city": "Troy",
+                          "state": "MI",
+                          "postalCode": "48317",
+                          "country": "US"
+                        }
+                      },
+                      "integratedCarrier": {
+                        "id": "ckn9a8tvg000z0i9gb62m5e36",
+                        "name": "FedEx",
+                        "requestFlows": {
+                          "edges": [
+                            {
+                              "node": {
+                                "dataFlowId": "fedExCreateShipment"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "nextNodes": [
+                    "0111e2b5-5fa9-40cf-b3d3-7cad9f3e0d47"
+                  ]
+                },
+                "debug": {
+                  "breakpointEnabled": false
+                },
+                "name": "Source"
+              },
+              "665506a9-6018-4704-8070-be73ec607fdd": {
+                "id": "665506a9-6018-4704-8070-be73ec607fdd",
+                "type": "request",
+                "selected": false,
+                "x": 50,
+                "y": 179,
+                "ports": [
+                  {
+                    "id": "ckn9blxol005b3b64zkb2wl20",
+                    "type": "default",
+                    "x": 196,
+                    "y": 210.5,
+                    "name": "ckn9blxol005c3b64axb2kurb",
+                    "parentNode": "665506a9-6018-4704-8070-be73ec607fdd",
+                    "links": [
+                      "9487fdbf-59f8-40c9-ab5d-bd010505bd23"
+                    ],
+                    "in": false,
+                    "groupIndex": null,
+                    "groupPath": null,
+                    "fieldLabel": "Payload",
+                    "fieldPath": "data.nextNodes"
+                  }
+                ],
+                "data": {
+                  "nextNodes": [
+                    "0111e2b5-5fa9-40cf-b3d3-7cad9f3e0d47"
+                  ]
+                },
+                "debug": {
+                  "breakpointEnabled": false
+                },
+                "name": "Request"
+              },
+              "ab64e247-ed9d-49a6-baa6-825f2086020f": {
+                "id": "ab64e247-ed9d-49a6-baa6-825f2086020f",
+                "type": "response",
+                "selected": false,
+                "x": 1481.44,
+                "y": 114.5,
+                "ports": [
+                  {
+                    "id": "ckn9blxom005l3b64eg514vvs",
+                    "type": "default",
+                    "x": 1473.44,
+                    "y": 146,
+                    "name": "ckn9blxon005m3b645h1vp9x9",
+                    "parentNode": "ab64e247-ed9d-49a6-baa6-825f2086020f",
+                    "links": [
+                      "d6a9365d-7d31-4c71-bf37-0ed9bcb486b1"
+                    ],
+                    "in": true,
+                    "fieldLabel": "Response"
+                  },
+                  {
+                    "id": "ckn9blxon005n3b64kcvymfmu",
+                    "type": "default",
+                    "x": 1627.42,
+                    "y": 146,
+                    "name": "ckn9blxon005o3b64mgrig32e",
+                    "parentNode": "ab64e247-ed9d-49a6-baa6-825f2086020f",
+                    "links": [],
+                    "in": false,
+                    "groupIndex": null,
+                    "groupPath": null,
+                    "fieldLabel": "Output",
+                    "fieldPath": "data.nextNodes"
+                  }
+                ],
+                "data": {
+                  "responseTransform": "$",
+                  "nextNodes": []
+                },
+                "debug": {
+                  "breakpointEnabled": false
+                },
+                "name": "Response"
+              },
+              "0111e2b5-5fa9-40cf-b3d3-7cad9f3e0d47": {
+                "id": "0111e2b5-5fa9-40cf-b3d3-7cad9f3e0d47",
+                "type": "setContext",
+                "selected": false,
+                "x": 254,
+                "y": 114.5,
+                "ports": [
+                  {
+                    "id": "ckn9blxoo005x3b64y8vwf663",
+                    "type": "default",
+                    "x": 246,
+                    "y": 146,
+                    "name": "ckn9blxoo005y3b64x5entu7z",
+                    "parentNode": "0111e2b5-5fa9-40cf-b3d3-7cad9f3e0d47",
+                    "links": [
+                      "1c06e067-fca1-421f-87b6-71d2592e5ae3",
+                      "9487fdbf-59f8-40c9-ab5d-bd010505bd23"
+                    ],
+                    "in": true
+                  },
+                  {
+                    "id": "ckn9blxoo005z3b647kxi9xdk",
+                    "type": "default",
+                    "x": 400,
+                    "y": 146,
+                    "name": "ckn9blxoo00603b649805o0ox",
+                    "parentNode": "0111e2b5-5fa9-40cf-b3d3-7cad9f3e0d47",
+                    "links": [
+                      "8a9456d0-c5c4-436e-b5c0-1cf932d51ffe"
+                    ],
+                    "in": false,
+                    "groupIndex": null,
+                    "groupPath": null,
+                    "fieldLabel": "Output",
+                    "fieldPath": "data.nextNodes"
+                  }
+                ],
+                "data": {
+                  "nextNodes": [
+                    "4d21ccd5-0fc9-4ac2-9ff0-b5eda2c63c26"
+                  ],
+                  "transform": "{\n  \"parameters\": $\n}"
+                },
+                "debug": {
+                  "breakpointEnabled": false
+                },
+                "name": "Set Context"
+              },
+              "2f96574c-f03e-4ffa-811f-70914d4cd3ea": {
+                "id": "2f96574c-f03e-4ffa-811f-70914d4cd3ea",
+                "type": "transform",
+                "selected": false,
+                "extras": {},
+                "x": 1070,
+                "y": 115,
+                "ports": [
+                  {
+                    "id": "ckn9blxor00693b64enmk3a4t",
+                    "type": "default",
+                    "x": 1062,
+                    "y": 146.5,
+                    "name": "ckn9blxor006a3b642bzmcbyu",
+                    "parentNode": "2f96574c-f03e-4ffa-811f-70914d4cd3ea",
+                    "links": [
+                      "511f3172-b1f4-4f3d-b743-ba02ad9bee1e"
+                    ],
+                    "in": true
+                  },
+                  {
+                    "id": "ckn9blxor006b3b6403a5derk",
+                    "type": "default",
+                    "x": 1216,
+                    "y": 146.5,
+                    "name": "ckn9blxor006c3b64y1phyeub",
+                    "parentNode": "2f96574c-f03e-4ffa-811f-70914d4cd3ea",
+                    "links": [
+                      "f3fe20eb-5bf3-4557-8dac-731893393356"
+                    ],
+                    "in": false,
+                    "groupIndex": null,
+                    "groupPath": null,
+                    "fieldLabel": "Output",
+                    "fieldPath": "data.nextNodes"
+                  }
+                ],
+                "data": {
+                  "nextNodes": [
+                    "ec596b05-a188-44cc-aa5b-f55e7df683b5"
+                  ],
+                  "transform": "(\n  $masterShipment := $integrate({\n    \"request\": {\n      \"connectionId\": $state.context.parameters.connectionId,\n      \"options\": { \"returnErrors\": true },\n      \"payload\": [$state.context.request[0]]\n    }\n  }).request[0];\n\n  $not($isNilOrEmpty($masterShipment.Errors)) or $masterShipment.HighestSeverity = 'ERROR' or $count($state.context.request) = 1\n    ? $masterShipment \n    : (\n      $masterTracking := $masterShipment.CompletedShipmentDetail.MasterTrackingId;\n\n      $packageRequests := $dropFirst($state.context.request, 1)\n        ~> | $ | {\n          \"data\": data\n            ~> $replace(?, \"{{TrackingIdType}}\", $masterTracking.TrackingIdType)\n            ~> $replace(?, \"{{TrackingNumber}}\", $masterTracking.TrackingNumber)\n        } |;\n\n      $append([\n        $masterShipment\n      ], $integrate({\n        \"request\": {\n          \"connectionId\": $state.context.parameters.connectionId,\n          \"options\": { \"returnErrors\": true },\n          \"payload\": $packageRequests\n        }\n      }).request)\n    )  \n)",
+                  "transformBehavior": "destructive"
+                },
+                "debug": {
+                  "breakpointEnabled": false
+                },
+                "name": "Create Shipment",
+                "note": "Requires Deployment "
+              },
+              "ec596b05-a188-44cc-aa5b-f55e7df683b5": {
+                "id": "ec596b05-a188-44cc-aa5b-f55e7df683b5",
+                "type": "transform",
+                "selected": false,
+                "x": 1275,
+                "y": 115,
+                "ports": [
+                  {
+                    "id": "ckn9blxou006l3b64mqjim5lb",
+                    "type": "default",
+                    "x": 1267,
+                    "y": 146.5,
+                    "name": "ckn9blxou006m3b642ucz8xn6",
+                    "parentNode": "ec596b05-a188-44cc-aa5b-f55e7df683b5",
+                    "links": [
+                      "f3fe20eb-5bf3-4557-8dac-731893393356"
+                    ],
+                    "in": true
+                  },
+                  {
+                    "id": "ckn9blxou006n3b64dzmpe3wk",
+                    "type": "default",
+                    "x": 1424.44,
+                    "y": 146.5,
+                    "name": "ckn9blxou006o3b64ml37mtf9",
+                    "parentNode": "ec596b05-a188-44cc-aa5b-f55e7df683b5",
+                    "links": [
+                      "d6a9365d-7d31-4c71-bf37-0ed9bcb486b1"
+                    ],
+                    "in": false,
+                    "groupIndex": null,
+                    "groupPath": null,
+                    "fieldLabel": "Output",
+                    "fieldPath": "data.nextNodes"
+                  }
+                ],
+                "data": {
+                  "nextNodes": [
+                    "ab64e247-ed9d-49a6-baa6-825f2086020f"
+                  ],
+                  "transform": "(\n  $errors := $coalesce([\n    Errors.($omit($, [\"request\"])),\n    Notifications[Severity = \"ERROR\"],\n    `v19:Notifications`[`v19:Severity` = \"ERROR\"].{\n      \"Severity\": `v19:Severity`,\n      \"Source\": `v19:Source`,\n      \"Code\": `v19:Code`,\n      \"Message\": `v19:Message`\n    }\n  ]);\n\n  $lastPackage := $last($);\n\n  {\n    \"raw\": {\n      \"request\": $state.context.request,\n      \"response\": $\n    },\n    \"errors\": $not($isNilOrEmpty($errors)) ? [$errors],\n    \"error\": $not($isNilOrEmpty($errors)),\n    \"request\": $state.context.parameters,\n    \"response\": $lastPackage.CompletedShipmentDetail.{\n      \"trackingNumber\": MasterTrackingId.TrackingNumber,\n      \"charges\": ShipmentRating.ShipmentRateDetails.{\n        \"totalCharges\": TotalNetChargeWithDutiesAndTaxes.{\n          \"value\": $number(Amount),\n          /* TODO: Look up unit based on CurrencyCode */\n          \"unitId\": \"usDollar\"\n        }\n      },\n      \"packageLabels\": [$$.CompletedShipmentDetail.CompletedPackageDetails.{\n        \"trackingNumber\": TrackingIds.TrackingNumber,\n        \"label\": Label.{\n          \"data\": $base64decode(Parts.Image),\n          \"format\": ImageType\n        }\n      }]\n    }\n  }\n)"
+                },
+                "debug": {
+                  "breakpointEnabled": false
+                },
+                "name": "Transform Response"
+              },
+              "6b68b441-4d3a-4823-9ee5-8440a0f5106d": {
+                "id": "6b68b441-4d3a-4823-9ee5-8440a0f5106d",
+                "type": "mergeContext",
+                "selected": false,
+                "x": 865,
+                "y": 115,
+                "ports": [
+                  {
+                    "id": "ckn9blxow006x3b64hs9twtsg",
+                    "type": "default",
+                    "x": 857,
+                    "y": 146.5,
+                    "name": "ckn9blxow006y3b640pmmyqj4",
+                    "parentNode": "6b68b441-4d3a-4823-9ee5-8440a0f5106d",
+                    "links": [
+                      "7bc3f280-7e22-4d59-9bba-7253e08ec9dc"
+                    ],
+                    "in": true
+                  },
+                  {
+                    "id": "ckn9blxow006z3b64ce4oc72a",
+                    "type": "default",
+                    "x": 1011,
+                    "y": 146.5,
+                    "name": "ckn9blxow00703b64um8oewsc",
+                    "parentNode": "6b68b441-4d3a-4823-9ee5-8440a0f5106d",
+                    "links": [
+                      "511f3172-b1f4-4f3d-b743-ba02ad9bee1e"
+                    ],
+                    "in": false,
+                    "groupIndex": null,
+                    "groupPath": null,
+                    "fieldLabel": "Output",
+                    "fieldPath": "data.nextNodes"
+                  }
+                ],
+                "data": {
+                  "transform": "(\n  $formatAddress := function($address) {\n    '<Address>\n      ' & $join($address.lines[[0..1]].('<StreetLines>' & $ & '</StreetLines>'), \"\\n\") & '\n      <City>' & $address.city & '</City>\n      <StateOrProvinceCode>' & $address.state & '</StateOrProvinceCode>\n      <PostalCode>' & $address.postalCode & '</PostalCode>\n      <CountryCode>' & $address.country & '</CountryCode>\n      <Residential>' & ($address.residential = true ? '1' : '0') & '</Residential>\n    </Address>'\n  };\n  \n  $formatContact := function($contact) {\n    '<Contact>\n      <CompanyName>' & $contact.name & '</CompanyName>\n      <PhoneNumber>' & $replace($contact.phoneNumber, /\\D/, '') & '</PhoneNumber>\n    </Contact>'\n  };\n  \n  $getWeightUnit := function($unit) {(\n    $unit := $uppercase($coalesce([$unit, 'LB']));\n    \n    $unit = 'LB' or $unit = 'LBS'\n        ? 'LB'\n      : $unit = 'KG' or $unit = 'KGS'\n        ? 'KG'\n      : $unit\n  )};\n  \n  $getReferenceType := function($type) {\n    $type = 'purchaseOrderNumber'\n      ? 'P_O_NUMBER'\n      : 'CUSTOMER_REFERENCE'\n  };\n  \n  $connection := $state.context.connection;\n  $shipment := $state.context.parameters.shipment;\n  $shipperAccount := $shipment.integratedCarrierConnectionConfiguration.shipperIntegratedCarrierAccount;\n  \n  $shipFrom := $coalesce([$shipment.shipFrom, $shipperAccount]);\n  \n  $shipTo := $shipment.shipTo;\n  \n  $billToAccount := $shipment.integratedCarrierBillToAccount;\n  \n  $service := $shipment.integratedCarrierService;\n  \n  $packages := $shipment.packageDefinitions;\n\n  {\n    \"request\": $packages#$sequenceNumber.{\n      \"action\": \"POST\",\n      \"data\":'\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ProcessShipmentRequest xmlns=\"http://fedex.com/ws/ship/v19\">\n  <WebAuthenticationDetail>\n    <UserCredential>\n      <Key>' & $connection.credentials.userCredentials.key & '</Key>\n      <Password>' & $connection.credentials.userCredentials.password & '</Password>\n    </UserCredential>\n  </WebAuthenticationDetail>\n  <ClientDetail>\n    <AccountNumber>' & $shipperAccount.accountNumber & '</AccountNumber>\n    <MeterNumber>' & $shipperAccount.meterNumber & '</MeterNumber>\n    <IntegratorId>MFGx</IntegratorId>\n  </ClientDetail>\n  <Version>\n    <ServiceId>ship</ServiceId>\n    <Major>19</Major>\n    <Intermediate>0</Intermediate>\n    <Minor>0</Minor>\n  </Version>\n  <RequestedShipment>\n    <ShipTimestamp>' & $moment().format() & '</ShipTimestamp>\n    <DropoffType>REGULAR_PICKUP</DropoffType>\n    <ServiceType>' & $service.code & '</ServiceType>\n    <PackagingType>YOUR_PACKAGING</PackagingType>\n      <Shipper>\n        ' & $formatContact($shipFrom) & '\n        ' & $formatAddress($shipFrom.address) & '\n      </Shipper>\n      <Recipient>\n        ' & $formatContact($shipTo) & '\n        ' & $formatAddress($shipTo.address) & '\n      </Recipient>\n      <ShippingChargesPayment>\n        <PaymentType>' & $billToAccount.integratedCarrierBillingType.code & '</PaymentType>\n        <Payor>\n          <ResponsibleParty>\n            <AccountNumber>' & $billToAccount.accountNumber & '</AccountNumber>\n            ' & $formatContact($billToAccount) & '\n            ' & $formatAddress($billToAccount.address) & '\n          </ResponsibleParty>\n        </Payor>\n      </ShippingChargesPayment>\n      <LabelSpecification>\n        <LabelFormatType>COMMON2D</LabelFormatType>\n        <ImageType>ZPLII</ImageType>\n        <LabelStockType>STOCK_4X6</LabelStockType>\n        <LabelPrintingOrientation>TOP_EDGE_OF_TEXT_FIRST</LabelPrintingOrientation>\n      </LabelSpecification>\n      <RateRequestTypes>ACCOUNT</RateRequestTypes>\n      ' & (\n        $sequenceNumber = 0\n          ? '<MasterTrackingId />\n            <PackageCount>' & $count($packages) & '</PackageCount>'\n          : '<MasterTrackingId>\n              <TrackingIdType>{{TrackingIdType}}</TrackingIdType>\n              <TrackingNumber>{{TrackingNumber}}</TrackingNumber>\n            </MasterTrackingId>\n            <PackageCount>1</PackageCount>'\n      ) & '\n      <RequestedPackageLineItems>\n        <SequenceNumber>' & $string($sequenceNumber + 1) & '</SequenceNumber>\n        <Weight>\n          <Units>' & $getWeightUnit(weight.unit.code) & '</Units>\n          <Value>' & $string(weight.value) & '</Value>\n        </Weight>\n        ' & (dimensions\n            ? '<Dimensions>\n              <Length>' & $string(dimensions.length.value) & '</Length>\n              <Width>' & $string(dimensions.width.value) & '</Width>\n              <Height>' & $string(dimensions.height.value) & '</Height>\n              <Units>' & (dimensions.length.unit.code ? $uppercase(dimensions.length.unit.code) : \"IN\") & '</Units>\n            </Dimensions>' \n            : '') & '        \n         ' & $join(referenceNumbers.(\n           '<CustomerReferences>\n              <CustomerReferenceType>' & $getReferenceType(type) & '</CustomerReferenceType>\n              <Value>'& value & '</Value>\n           </CustomerReferences>'\n         ), \"\\n\") & '\n      </RequestedPackageLineItems>  \n  </RequestedShipment>\n</ProcessShipmentRequest>'\n    }\n  }\n)",
+                  "nextNodes": [
+                    "2f96574c-f03e-4ffa-811f-70914d4cd3ea"
+                  ]
+                },
+                "debug": {
+                  "breakpointEnabled": false
+                },
+                "name": "Format Requests"
+              },
+              "4d21ccd5-0fc9-4ac2-9ff0-b5eda2c63c26": {
+                "id": "4d21ccd5-0fc9-4ac2-9ff0-b5eda2c63c26",
+                "type": "query",
+                "selected": false,
+                "x": 458,
+                "y": 114.5,
+                "ports": [
+                  {
+                    "id": "cknam0o8h00a33b649wc6g2gg",
+                    "type": "default",
+                    "x": 450,
+                    "y": 146,
+                    "name": "cknam0o8h00a43b645n0owidd",
+                    "parentNode": "4d21ccd5-0fc9-4ac2-9ff0-b5eda2c63c26",
+                    "links": [
+                      "8a9456d0-c5c4-436e-b5c0-1cf932d51ffe"
+                    ],
+                    "in": true
+                  },
+                  {
+                    "id": "cknam0o8h00a53b640sdcn7ar",
+                    "type": "default",
+                    "x": 604,
+                    "y": 146,
+                    "name": "cknam0o8h00a63b64b7r6k6dz",
+                    "parentNode": "4d21ccd5-0fc9-4ac2-9ff0-b5eda2c63c26",
+                    "links": [
+                      "8f2ee8f9-359a-42c7-88ba-b09291bb2a39"
+                    ],
+                    "in": false,
+                    "groupIndex": null,
+                    "groupPath": null,
+                    "fieldLabel": "Output",
+                    "fieldPath": "data.nextNodes"
+                  }
+                ],
+                "data": {
+                  "api": "application",
+                  "variablesTransform": "{\n  \"id\": $state.context.parameters.connectionId\n}",
+                  "query": "query getConnection($id: String!){\n  connection(where: { id: {_eq: $id}}) {\n    edges{\n      node{\n        options\n        credentials\n      }\n    }\n  }\n}",
+                  "nextNodes": [
+                    "d9f4cfc5-e6a6-4c01-832b-12652b2be870"
+                  ]
+                },
+                "debug": {
+                  "breakpointEnabled": false
+                },
+                "name": "Get Connection"
+              },
+              "d9f4cfc5-e6a6-4c01-832b-12652b2be870": {
+                "id": "d9f4cfc5-e6a6-4c01-832b-12652b2be870",
+                "type": "mergeContext",
+                "selected": false,
+                "x": 660,
+                "y": 115,
+                "ports": [
+                  {
+                    "id": "cknam2fmi00by3b648d5cskmd",
+                    "type": "default",
+                    "x": 652,
+                    "y": 146.5,
+                    "name": "cknam2fmi00bz3b64m3z4v3aj",
+                    "parentNode": "d9f4cfc5-e6a6-4c01-832b-12652b2be870",
+                    "links": [
+                      "8f2ee8f9-359a-42c7-88ba-b09291bb2a39"
+                    ],
+                    "in": true
+                  },
+                  {
+                    "id": "cknam2fmi00c03b64e2983ms7",
+                    "type": "default",
+                    "x": 806,
+                    "y": 146.5,
+                    "name": "cknam2fmi00c13b640ouccx2z",
+                    "parentNode": "d9f4cfc5-e6a6-4c01-832b-12652b2be870",
+                    "links": [
+                      "7bc3f280-7e22-4d59-9bba-7253e08ec9dc"
+                    ],
+                    "in": false,
+                    "groupIndex": null,
+                    "groupPath": null,
+                    "fieldLabel": "Output",
+                    "fieldPath": "data.nextNodes"
+                  }
+                ],
+                "data": {
+                  "transform": "{\n  \"connection\": connection.edges[0].node\n}",
+                  "nextNodes": [
+                    "6b68b441-4d3a-4823-9ee5-8440a0f5106d"
+                  ]
+                },
+                "debug": {
+                  "breakpointEnabled": false
+                },
+                "name": "Merge Connection"
+              }
+            }
+          }
+        ],
+        "name": "FedEx Create Shipment",
+        "type": "Integration",
+        "version": "0.0.6",
+        "walkthrough": {}
+      }
+    }
+  ],
+  "description": "Create Latest FedEx Create Shipment Version (5/10)"
+}

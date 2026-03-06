@@ -1,0 +1,42 @@
+{
+  "action": {
+    "up": {
+      "transform": "$mutate({\"api\":$api,\"statement\":'mutation($payload:[' & $type & 'CreatePayloadInput!]!){data:create' & $type & '(payload:$payload){id}}',\"variables\":{\"payload\":[$.{\"create\":$}]}}).data.id",
+      "bindings": {
+        "api": "application",
+        "type": "IntegratedCarrierBillingType"
+      }
+    },
+    "down": {
+      "transform": "$mutate({\"api\":$api,\"statement\":'mutation($payload:[' & $type & 'DeletePayloadInput!]!){delete' & $type & '(payload:$payload){id}}',\"variables\":{\"payload\":[$.{\"where\":{\"id\":id}}]}})",
+      "bindings": {
+        "api": "application",
+        "type": "IntegratedCarrierBillingType"
+      }
+    }
+  },
+  "payload": [
+    {
+      "id": "fedexShipper",
+      "name": "FedEx Shipper",
+      "code": "SENDER",
+      "description": "",
+      "integratedCarrierId": "fedex"
+    },
+    {
+      "id": "fedexThirdParty",
+      "name": "FedEx Third Party",
+      "code": "THIRD_PARTY",
+      "description": "",
+      "integratedCarrierId": "fedex"
+    },
+    {
+      "id": "fedexReceiver",
+      "name": "FedEx Receiver",
+      "code": "RECIPIENT",
+      "description": "",
+      "integratedCarrierId": "fedex"
+    }
+  ],
+  "description": "Insert IntegratedCarrierBillingType Data (2/10)"
+}

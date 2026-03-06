@@ -1,0 +1,942 @@
+{
+  "action": {
+    "up": {
+      "transform": "$mutate({\"api\":$api,\"statement\":'mutation($payload:[' & $type & 'CreatePayloadInput!]!){data:create' & $type & '(payload:$payload){id}}',\"variables\":{\"payload\":[$.{\"create\":$}]}}).data.id",
+      "bindings": {
+        "api": "application",
+        "type": "DataFlowVersion"
+      }
+    },
+    "down": {
+      "transform": "$",
+      "bindings": {}
+    }
+  },
+  "payload": [
+    {
+      "id": "ckney8ar100020i8h4d8aae46",
+      "number": "0.0.1",
+      "description": "",
+      "dataFlowId": "fedExVoidShipment",
+      "flow": {
+        "id": "ckney8ar100020i8h4d8aae46",
+        "name": "FedEx Void Shipment",
+        "type": "Integration",
+        "nodes": [
+          {
+            "id": "860c457e-3c68-49d4-a9a4-ed38c45d68b8",
+            "name": "Request",
+            "type": "request",
+            "data": {
+              "nextNodes": [
+                "bf649b13-20bd-488a-873d-e4e4a220f862"
+              ]
+            },
+            "debug": {
+              "breakpointEnabled": false
+            }
+          },
+          {
+            "id": "00137059-17f7-4e2a-913f-61f5b1814449",
+            "name": "Response",
+            "type": "response",
+            "data": {
+              "responseTransform": "$",
+              "nextNodes": []
+            },
+            "debug": {
+              "breakpointEnabled": false
+            }
+          },
+          {
+            "id": "bf649b13-20bd-488a-873d-e4e4a220f862",
+            "name": "Set Context",
+            "type": "setContext",
+            "data": {
+              "nextNodes": [
+                "64bf20d3-cc9d-45cb-a14c-acc97d2bdf81"
+              ],
+              "transform": "{\n  \"parameters\": $\n}"
+            },
+            "debug": {
+              "breakpointEnabled": false
+            }
+          },
+          {
+            "id": "4215e8e0-ff66-4e68-b3f5-5db27e65e803",
+            "name": "Void Shipment",
+            "type": "transform",
+            "data": {
+              "nextNodes": [
+                "8586bc17-9b46-4cf8-bf93-8889558b2a84"
+              ],
+              "transform": "(\n  $integrate({\n    \"request\": {\n      \"connectionId\": $state.context.parameters.connectionId,\n      \"options\": { \"returnErrors\": true },\n      \"payload\": [$state.context.request]\n    }\n  }).request[0]\n)",
+              "transformBehavior": "destructive"
+            },
+            "debug": {
+              "breakpointEnabled": false
+            }
+          },
+          {
+            "id": "8586bc17-9b46-4cf8-bf93-8889558b2a84",
+            "name": "Transform Response",
+            "type": "transform",
+            "data": {
+              "nextNodes": [
+                "00137059-17f7-4e2a-913f-61f5b1814449"
+              ],
+              "transform": "(\n  $errors := $coalesce([\n    Errors.($omit($, [\"request\"])),\n    Notifications[Severity = \"ERROR\"],\n    `v19:Notifications`[`v19:Severity` = \"ERROR\"].{\n      \"Severity\": `v19:Severity`,\n      \"Source\": `v19:Source`,\n      \"Code\": `v19:Code`,\n      \"Message\": `v19:Message`\n    }\n  ]);\n\n\n  {\n    \"raw\": {\n      \"request\": $state.context.request,\n      \"response\": $\n    },\n    \"errors\": $not($isNilOrEmpty($errors)) ? [$errors],\n    \"error\": $not($isNilOrEmpty($errors)),\n    \"request\": $state.context.parameters,\n    \"response\": {\n      \"success\": true\n    }\n  }\n)"
+            },
+            "debug": {
+              "breakpointEnabled": false
+            }
+          },
+          {
+            "id": "f627176a-d749-4efd-b675-0bb540c38d41",
+            "name": "Format Requests",
+            "type": "mergeContext",
+            "data": {
+              "transform": "(\n  $connection := $state.context.connection;\n  $shipment := $state.context.parameters.shipment;\n  $shipperAccount := $shipment.integratedCarrierConnectionConfiguration.shipperIntegratedCarrierAccount;\n\n  {\n    \"request\": {\n      \"action\": \"POST\",\n      \"data\":'\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<DeleteShipmentRequest xmlns=\"http://fedex.com/ws/ship/v19\">\n  <WebAuthenticationDetail>\n    <UserCredential>\n      <Key>' & $connection.credentials.userCredentials.key & '</Key>\n      <Password>' & $connection.credentials.userCredentials.password & '</Password>\n    </UserCredential>\n  </WebAuthenticationDetail>\n  <ClientDetail>\n    <AccountNumber>' & $shipperAccount.accountNumber & '</AccountNumber>\n    <MeterNumber>' & $shipperAccount.meterNumber & '</MeterNumber>\n    <IntegratorId>MFGx</IntegratorId>\n  </ClientDetail>\n  <Version>\n    <ServiceId>ship</ServiceId>\n    <Major>19</Major>\n    <Intermediate>0</Intermediate>\n    <Minor>0</Minor>\n  </Version>\n  <TrackingId>\n    <TrackingIdType>FEDEX</TrackingIdType>\n    <TrackingNumber>' & $shipment.trackingNumber & '</TrackingNumber>\n  </TrackingId>\n  <DeletionControl>DELETE_ALL_PACKAGES</DeletionControl>\n</DeleteShipmentRequest>'\n    }\n  }\n)",
+              "nextNodes": [
+                "4215e8e0-ff66-4e68-b3f5-5db27e65e803"
+              ]
+            },
+            "debug": {
+              "breakpointEnabled": false
+            }
+          },
+          {
+            "id": "64bf20d3-cc9d-45cb-a14c-acc97d2bdf81",
+            "name": "Get Connection",
+            "type": "query",
+            "data": {
+              "api": "application",
+              "variablesTransform": "{\n  \"id\": $state.context.parameters.connectionId\n}",
+              "query": "query getConnection($id: String!){\n  connection(where: { id: {_eq: $id}}) {\n    edges{\n      node{\n        options\n        credentials\n      }\n    }\n  }\n}",
+              "nextNodes": [
+                "6efbfda3-c6c2-4d3c-b149-fa72b40ecdf4"
+              ]
+            },
+            "debug": {
+              "breakpointEnabled": false
+            }
+          },
+          {
+            "id": "6efbfda3-c6c2-4d3c-b149-fa72b40ecdf4",
+            "name": "Merge Connection",
+            "type": "mergeContext",
+            "data": {
+              "transform": "{\n  \"connection\": connection.edges[0].node\n}",
+              "nextNodes": [
+                "f627176a-d749-4efd-b675-0bb540c38d41"
+              ]
+            },
+            "debug": {
+              "breakpointEnabled": false
+            }
+          }
+        ],
+        "version": "0.0.1"
+      },
+      "diagram": {
+        "id": "ckney8ar100020i8h4d8aae46",
+        "offsetX": 147,
+        "offsetY": 163,
+        "zoom": 100,
+        "gridSize": 5,
+        "layers": [
+          {
+            "id": "c31e5dba-a907-4b0d-8820-7465eecb3d8f",
+            "type": "diagram-links",
+            "isSvg": true,
+            "transformed": true,
+            "models": {
+              "f8dbfe5c-cdb4-4c95-9e4e-6d8f2a54f35f": {
+                "points": [
+                  {
+                    "id": "460c3b2a-8a3a-4d40-bd98-0aeab5c54638",
+                    "type": "point",
+                    "x": 253.98,
+                    "y": 144.5
+                  },
+                  {
+                    "id": "f85366af-ba28-4647-bf08-db57136a9b46",
+                    "type": "point",
+                    "x": 304,
+                    "y": 204
+                  }
+                ],
+                "id": "f8dbfe5c-cdb4-4c95-9e4e-6d8f2a54f35f",
+                "type": "default",
+                "source": "e7637378-9316-49f3-b880-c46a22763cfa",
+                "sourcePort": "ckney846j00243b64ff6e75cd",
+                "target": "bf649b13-20bd-488a-873d-e4e4a220f862",
+                "targetPort": "ckney846q002w3b648r0vbg0g",
+                "labels": [],
+                "width": 3,
+                "curvyness": 50
+              },
+              "f1ad852b-f974-4a5a-b8b6-a1eb54cd5c78": {
+                "points": [
+                  {
+                    "id": "edac2b7a-15f1-47a9-8cff-add25e150de5",
+                    "type": "point",
+                    "x": 254,
+                    "y": 268.5
+                  },
+                  {
+                    "id": "5312f109-c885-40c0-aaf4-5294f909c986",
+                    "type": "point",
+                    "x": 304,
+                    "y": 204
+                  }
+                ],
+                "id": "f1ad852b-f974-4a5a-b8b6-a1eb54cd5c78",
+                "type": "default",
+                "source": "860c457e-3c68-49d4-a9a4-ed38c45d68b8",
+                "sourcePort": "ckney846m002a3b64qylqcauq",
+                "target": "bf649b13-20bd-488a-873d-e4e4a220f862",
+                "targetPort": "ckney846q002w3b648r0vbg0g",
+                "labels": [],
+                "width": 3,
+                "curvyness": 50
+              },
+              "1b47002b-ddb7-4044-909f-7521b02ac9f3": {
+                "points": [
+                  {
+                    "id": "20745490-5b77-4044-a62d-1ccb5d2b6957",
+                    "type": "point",
+                    "x": 458,
+                    "y": 204
+                  },
+                  {
+                    "id": "f8bcc5a5-5ec4-4196-a052-44847aeddc70",
+                    "type": "point",
+                    "x": 508,
+                    "y": 204
+                  }
+                ],
+                "id": "1b47002b-ddb7-4044-909f-7521b02ac9f3",
+                "type": "default",
+                "source": "bf649b13-20bd-488a-873d-e4e4a220f862",
+                "sourcePort": "ckney846q002y3b64t3qi6uqb",
+                "target": "64bf20d3-cc9d-45cb-a14c-acc97d2bdf81",
+                "targetPort": "ckney847200483b64kyiv209t",
+                "labels": [],
+                "width": 3,
+                "curvyness": 50
+              },
+              "5aa56c51-c03d-457e-b57a-553637953a21": {
+                "points": [
+                  {
+                    "id": "342c24b8-ede2-41e5-a53e-e3e429d1be67",
+                    "type": "point",
+                    "x": 1274,
+                    "y": 204.5
+                  },
+                  {
+                    "id": "8aee314d-7be1-4b2a-a247-a697bf33f5b1",
+                    "type": "point",
+                    "x": 1325,
+                    "y": 204.5
+                  }
+                ],
+                "id": "5aa56c51-c03d-457e-b57a-553637953a21",
+                "type": "default",
+                "source": "4215e8e0-ff66-4e68-b3f5-5db27e65e803",
+                "sourcePort": "ckney846u003a3b64k29nk9aw",
+                "target": "8586bc17-9b46-4cf8-bf93-8889558b2a84",
+                "targetPort": "ckney846w003k3b64l5zpl2xt",
+                "labels": [],
+                "width": 3,
+                "curvyness": 50
+              },
+              "297e0e1d-a632-4fe3-8a71-8a41c02fb24b": {
+                "points": [
+                  {
+                    "id": "118efd00-1e1a-4a7b-9cb3-2dbbac84a022",
+                    "type": "point",
+                    "x": 1482.44,
+                    "y": 204.5
+                  },
+                  {
+                    "id": "5e3bf6fe-5985-43ad-abb8-9cc0e7b49ee2",
+                    "type": "point",
+                    "x": 1531.44,
+                    "y": 204
+                  }
+                ],
+                "id": "297e0e1d-a632-4fe3-8a71-8a41c02fb24b",
+                "type": "default",
+                "source": "8586bc17-9b46-4cf8-bf93-8889558b2a84",
+                "sourcePort": "ckney846w003m3b644lfhzrli",
+                "target": "00137059-17f7-4e2a-913f-61f5b1814449",
+                "targetPort": "ckney846o002k3b643k45f1ba",
+                "labels": [],
+                "width": 3,
+                "curvyness": 50
+              },
+              "e1c10a36-1a21-4304-b1ba-308836319f26": {
+                "points": [
+                  {
+                    "id": "887f8802-b590-48a6-8ede-1878178e09f1",
+                    "type": "point",
+                    "x": 1069,
+                    "y": 204.5
+                  },
+                  {
+                    "id": "c800e306-0428-440c-9fbf-f272a6456f6e",
+                    "type": "point",
+                    "x": 1120,
+                    "y": 204.5
+                  }
+                ],
+                "id": "e1c10a36-1a21-4304-b1ba-308836319f26",
+                "type": "default",
+                "source": "f627176a-d749-4efd-b675-0bb540c38d41",
+                "sourcePort": "ckney846y003y3b64omzs6o7w",
+                "target": "4215e8e0-ff66-4e68-b3f5-5db27e65e803",
+                "targetPort": "ckney846u00383b64llrbs33l",
+                "labels": [],
+                "width": 3,
+                "curvyness": 50
+              },
+              "10870652-c100-4b50-9585-cafc75c00619": {
+                "points": [
+                  {
+                    "id": "68663d1d-c956-497f-bf17-28aac59a4d1d",
+                    "type": "point",
+                    "x": 662,
+                    "y": 204
+                  },
+                  {
+                    "id": "58fc9f43-7fb1-4e24-be11-00a1e6cbb9ee",
+                    "type": "point",
+                    "x": 710,
+                    "y": 204.5
+                  }
+                ],
+                "id": "10870652-c100-4b50-9585-cafc75c00619",
+                "type": "default",
+                "source": "64bf20d3-cc9d-45cb-a14c-acc97d2bdf81",
+                "sourcePort": "ckney8472004a3b643timy55t",
+                "target": "6efbfda3-c6c2-4d3c-b149-fa72b40ecdf4",
+                "targetPort": "ckney8474004k3b64s10guocr",
+                "labels": [],
+                "width": 3,
+                "curvyness": 50
+              },
+              "14bdc75e-73fd-43a1-ab3a-c46afa5ce45e": {
+                "points": [
+                  {
+                    "id": "01afeb03-bcbf-440d-bd6f-aea6158dcb3a",
+                    "type": "point",
+                    "x": 864,
+                    "y": 204.5
+                  },
+                  {
+                    "id": "93d8d197-fcfb-4754-b320-05146b7748d8",
+                    "type": "point",
+                    "x": 915,
+                    "y": 204.5
+                  }
+                ],
+                "id": "14bdc75e-73fd-43a1-ab3a-c46afa5ce45e",
+                "type": "default",
+                "source": "6efbfda3-c6c2-4d3c-b149-fa72b40ecdf4",
+                "sourcePort": "ckney8474004m3b645uxx8zo6",
+                "target": "f627176a-d749-4efd-b675-0bb540c38d41",
+                "targetPort": "ckney846y003w3b64gxq3loex",
+                "labels": [],
+                "width": 3,
+                "curvyness": 50
+              }
+            }
+          },
+          {
+            "id": "2339d846-7fe6-4d45-8486-9d09f351f222",
+            "type": "diagram-nodes",
+            "isSvg": false,
+            "transformed": true,
+            "models": {
+              "e7637378-9316-49f3-b880-c46a22763cfa": {
+                "id": "e7637378-9316-49f3-b880-c46a22763cfa",
+                "type": "debugSource",
+                "selected": false,
+                "x": 100,
+                "y": 105,
+                "ports": [
+                  {
+                    "id": "ckney846j00243b64ff6e75cd",
+                    "type": "default",
+                    "x": 245.98,
+                    "y": 136.5,
+                    "name": "ckney846j00253b6425qjbezi",
+                    "parentNode": "e7637378-9316-49f3-b880-c46a22763cfa",
+                    "links": [
+                      "f8dbfe5c-cdb4-4c95-9e4e-6d8f2a54f35f"
+                    ],
+                    "in": false,
+                    "groupIndex": null,
+                    "groupPath": null,
+                    "fieldLabel": "Output",
+                    "fieldPath": "data.nextNodes"
+                  }
+                ],
+                "data": {
+                  "payload": {
+                    "connectionId": "ckn99qf8m000y0i9g803s1ktc",
+                    "sandbox": true,
+                    "shipment": {
+                      "id": "plex-6662902",
+                      "number": "BN00095",
+                      "description": null,
+                      "shipTo": {
+                        "name": "GMPT WARREN TRANS 6 SPEED",
+                        "address": {
+                          "lines": [
+                            "BAY LOGISTICS\r",
+                            "CISCO CODE 51099\r",
+                            "9450 BUFFALO"
+                          ],
+                          "city": "HAMTRAMCK",
+                          "state": "MI",
+                          "postalCode": "48212",
+                          "country": "US"
+                        }
+                      },
+                      "shipToAddress": {
+                        "lines": [
+                          "BAY LOGISTICS\r",
+                          "CISCO CODE 51099\r",
+                          "9450 BUFFALO"
+                        ],
+                        "city": "HAMTRAMCK",
+                        "state": "MI",
+                        "postalCode": "48212",
+                        "country": "US"
+                      },
+                      "shipFrom": {
+                        "name": "Cumulus Consulting, LLC",
+                        "phoneNumber": "844-2CLOUD9",
+                        "address": {
+                          "lines": [
+                            "3205 Whites Creek Pike"
+                          ],
+                          "city": "Nashville",
+                          "state": "TN",
+                          "postalCode": "37207",
+                          "country": "US"
+                        }
+                      },
+                      "shipFromAddress": {
+                        "lines": [
+                          "3205 Whites Creek Pike"
+                        ],
+                        "city": "Nashville",
+                        "state": "TN",
+                        "postalCode": "37207",
+                        "country": "US"
+                      },
+                      "packageDefinitions": [
+                        {
+                          "referenceNumbers": [
+                            {
+                              "type": "CUSTOMER_REFERENCE",
+                              "value": "S010471"
+                            }
+                          ],
+                          "weight": {
+                            "value": 58,
+                            "unit": {
+                              "id": "pounds",
+                              "label": "lbs",
+                              "code": "lbs"
+                            }
+                          }
+                        },
+                        {
+                          "referenceNumbers": [
+                            {
+                              "type": "CUSTOMER_REFERENCE",
+                              "value": "S010472"
+                            }
+                          ],
+                          "weight": {
+                            "value": 58,
+                            "unit": {
+                              "id": "pounds",
+                              "label": "lbs",
+                              "code": "lbs"
+                            }
+                          }
+                        },
+                        {
+                          "referenceNumbers": [
+                            {
+                              "type": "SE",
+                              "value": "S010473"
+                            }
+                          ],
+                          "weight": {
+                            "value": 58,
+                            "unit": {
+                              "id": "pounds",
+                              "label": "lbs",
+                              "code": "lbs"
+                            }
+                          }
+                        }
+                      ],
+                      "trackingNumber": "794611121280",
+                      "integratedCarrierConnectionConfiguration": {
+                        "id": "ckn9bnkb300160i9g9hti5crw",
+                        "name": "Cumulus FedEx",
+                        "productionConnectionId": "ckn99w4px00080i838y63e1vy",
+                        "sandboxConnectionId": "ckn99qf8m000y0i9g803s1ktc",
+                        "shipperIntegratedCarrierAccount": {
+                          "name": "Cumulus FedEx",
+                          "accountNumber": "",
+                          "meterNumber": "",
+                          "phoneNumber": "",
+                          "integratedCarrierBillingType": {
+                            "name": "FedEx Shipper",
+                            "code": "SENDER"
+                          },
+                          "address": {
+                            "lines": [
+                              "5877 John R. Rd."
+                            ],
+                            "city": "Troy",
+                            "state": "MI",
+                            "postalCode": "48317",
+                            "country": "US"
+                          }
+                        }
+                      },
+                      "integratedCarrierService": {
+                        "id": "ckn9bc8vg000c0i83966tcqvj",
+                        "name": "FedEx Ground",
+                        "code": "FEDEX_GROUND"
+                      },
+                      "integratedCarrierBillToAccount": {
+                        "name": "Cumulus FedEx",
+                        "accountNumber": "510087100",
+                        "meterNumber": "118972760",
+                        "phoneNumber": "",
+                        "integratedCarrierBillingType": {
+                          "name": "FedEx Shipper",
+                          "code": "SENDER"
+                        },
+                        "address": {
+                          "lines": [
+                            "5877 John R. Rd."
+                          ],
+                          "city": "Troy",
+                          "state": "MI",
+                          "postalCode": "48317",
+                          "country": "US"
+                        }
+                      },
+                      "integratedCarrier": {
+                        "id": "ckn9a8tvg000z0i9gb62m5e36",
+                        "name": "FedEx",
+                        "requestFlows": {
+                          "edges": [
+                            {
+                              "node": {
+                                "dataFlowId": "fedExCreateShipment"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "nextNodes": [
+                    "bf649b13-20bd-488a-873d-e4e4a220f862"
+                  ]
+                },
+                "debug": {
+                  "breakpointEnabled": false
+                },
+                "name": "Source"
+              },
+              "860c457e-3c68-49d4-a9a4-ed38c45d68b8": {
+                "id": "860c457e-3c68-49d4-a9a4-ed38c45d68b8",
+                "type": "request",
+                "selected": false,
+                "x": 100,
+                "y": 229,
+                "ports": [
+                  {
+                    "id": "ckney846m002a3b64qylqcauq",
+                    "type": "default",
+                    "x": 246,
+                    "y": 260.5,
+                    "name": "ckney846m002b3b64wrl8w7ab",
+                    "parentNode": "860c457e-3c68-49d4-a9a4-ed38c45d68b8",
+                    "links": [
+                      "f1ad852b-f974-4a5a-b8b6-a1eb54cd5c78"
+                    ],
+                    "in": false,
+                    "groupIndex": null,
+                    "groupPath": null,
+                    "fieldLabel": "Payload",
+                    "fieldPath": "data.nextNodes"
+                  }
+                ],
+                "data": {
+                  "nextNodes": [
+                    "bf649b13-20bd-488a-873d-e4e4a220f862"
+                  ]
+                },
+                "debug": {
+                  "breakpointEnabled": false
+                },
+                "name": "Request"
+              },
+              "00137059-17f7-4e2a-913f-61f5b1814449": {
+                "id": "00137059-17f7-4e2a-913f-61f5b1814449",
+                "type": "response",
+                "selected": false,
+                "x": 1531.44,
+                "y": 164.5,
+                "ports": [
+                  {
+                    "id": "ckney846o002k3b643k45f1ba",
+                    "type": "default",
+                    "x": 1523.44,
+                    "y": 196,
+                    "name": "ckney846o002l3b64vhl5iq28",
+                    "parentNode": "00137059-17f7-4e2a-913f-61f5b1814449",
+                    "links": [
+                      "297e0e1d-a632-4fe3-8a71-8a41c02fb24b"
+                    ],
+                    "in": true,
+                    "fieldLabel": "Response"
+                  },
+                  {
+                    "id": "ckney846o002m3b64w46awbey",
+                    "type": "default",
+                    "x": 1677.42,
+                    "y": 196,
+                    "name": "ckney846o002n3b641semlqbl",
+                    "parentNode": "00137059-17f7-4e2a-913f-61f5b1814449",
+                    "links": [],
+                    "in": false,
+                    "groupIndex": null,
+                    "groupPath": null,
+                    "fieldLabel": "Output",
+                    "fieldPath": "data.nextNodes"
+                  }
+                ],
+                "data": {
+                  "responseTransform": "$",
+                  "nextNodes": []
+                },
+                "debug": {
+                  "breakpointEnabled": false
+                },
+                "name": "Response"
+              },
+              "bf649b13-20bd-488a-873d-e4e4a220f862": {
+                "id": "bf649b13-20bd-488a-873d-e4e4a220f862",
+                "type": "setContext",
+                "selected": false,
+                "x": 304,
+                "y": 164.5,
+                "ports": [
+                  {
+                    "id": "ckney846q002w3b648r0vbg0g",
+                    "type": "default",
+                    "x": 296,
+                    "y": 196,
+                    "name": "ckney846q002x3b6420g6r2xd",
+                    "parentNode": "bf649b13-20bd-488a-873d-e4e4a220f862",
+                    "links": [
+                      "f8dbfe5c-cdb4-4c95-9e4e-6d8f2a54f35f",
+                      "f1ad852b-f974-4a5a-b8b6-a1eb54cd5c78"
+                    ],
+                    "in": true
+                  },
+                  {
+                    "id": "ckney846q002y3b64t3qi6uqb",
+                    "type": "default",
+                    "x": 450,
+                    "y": 196,
+                    "name": "ckney846q002z3b646zek5798",
+                    "parentNode": "bf649b13-20bd-488a-873d-e4e4a220f862",
+                    "links": [
+                      "1b47002b-ddb7-4044-909f-7521b02ac9f3"
+                    ],
+                    "in": false,
+                    "groupIndex": null,
+                    "groupPath": null,
+                    "fieldLabel": "Output",
+                    "fieldPath": "data.nextNodes"
+                  }
+                ],
+                "data": {
+                  "nextNodes": [
+                    "64bf20d3-cc9d-45cb-a14c-acc97d2bdf81"
+                  ],
+                  "transform": "{\n  \"parameters\": $\n}"
+                },
+                "debug": {
+                  "breakpointEnabled": false
+                },
+                "name": "Set Context"
+              },
+              "4215e8e0-ff66-4e68-b3f5-5db27e65e803": {
+                "id": "4215e8e0-ff66-4e68-b3f5-5db27e65e803",
+                "type": "transform",
+                "selected": false,
+                "extras": {},
+                "x": 1120,
+                "y": 165,
+                "ports": [
+                  {
+                    "id": "ckney846u00383b64llrbs33l",
+                    "type": "default",
+                    "x": 1112,
+                    "y": 196.5,
+                    "name": "ckney846u00393b64s93jp2qh",
+                    "parentNode": "4215e8e0-ff66-4e68-b3f5-5db27e65e803",
+                    "links": [
+                      "e1c10a36-1a21-4304-b1ba-308836319f26"
+                    ],
+                    "in": true
+                  },
+                  {
+                    "id": "ckney846u003a3b64k29nk9aw",
+                    "type": "default",
+                    "x": 1266,
+                    "y": 196.5,
+                    "name": "ckney846u003b3b64hc7haefn",
+                    "parentNode": "4215e8e0-ff66-4e68-b3f5-5db27e65e803",
+                    "links": [
+                      "5aa56c51-c03d-457e-b57a-553637953a21"
+                    ],
+                    "in": false,
+                    "groupIndex": null,
+                    "groupPath": null,
+                    "fieldLabel": "Output",
+                    "fieldPath": "data.nextNodes"
+                  }
+                ],
+                "data": {
+                  "nextNodes": [
+                    "8586bc17-9b46-4cf8-bf93-8889558b2a84"
+                  ],
+                  "transform": "(\n  $integrate({\n    \"request\": {\n      \"connectionId\": $state.context.parameters.connectionId,\n      \"options\": { \"returnErrors\": true },\n      \"payload\": [$state.context.request]\n    }\n  }).request[0]\n)",
+                  "transformBehavior": "destructive"
+                },
+                "debug": {
+                  "breakpointEnabled": false
+                },
+                "name": "Void Shipment",
+                "note": "Requires Deployment "
+              },
+              "8586bc17-9b46-4cf8-bf93-8889558b2a84": {
+                "id": "8586bc17-9b46-4cf8-bf93-8889558b2a84",
+                "type": "transform",
+                "selected": false,
+                "x": 1325,
+                "y": 165,
+                "ports": [
+                  {
+                    "id": "ckney846w003k3b64l5zpl2xt",
+                    "type": "default",
+                    "x": 1317,
+                    "y": 196.5,
+                    "name": "ckney846w003l3b64rfqc5q54",
+                    "parentNode": "8586bc17-9b46-4cf8-bf93-8889558b2a84",
+                    "links": [
+                      "5aa56c51-c03d-457e-b57a-553637953a21"
+                    ],
+                    "in": true
+                  },
+                  {
+                    "id": "ckney846w003m3b644lfhzrli",
+                    "type": "default",
+                    "x": 1474.44,
+                    "y": 196.5,
+                    "name": "ckney846w003n3b64lkqhxmn4",
+                    "parentNode": "8586bc17-9b46-4cf8-bf93-8889558b2a84",
+                    "links": [
+                      "297e0e1d-a632-4fe3-8a71-8a41c02fb24b"
+                    ],
+                    "in": false,
+                    "groupIndex": null,
+                    "groupPath": null,
+                    "fieldLabel": "Output",
+                    "fieldPath": "data.nextNodes"
+                  }
+                ],
+                "data": {
+                  "nextNodes": [
+                    "00137059-17f7-4e2a-913f-61f5b1814449"
+                  ],
+                  "transform": "(\n  $errors := $coalesce([\n    Errors.($omit($, [\"request\"])),\n    Notifications[Severity = \"ERROR\"],\n    `v19:Notifications`[`v19:Severity` = \"ERROR\"].{\n      \"Severity\": `v19:Severity`,\n      \"Source\": `v19:Source`,\n      \"Code\": `v19:Code`,\n      \"Message\": `v19:Message`\n    }\n  ]);\n\n\n  {\n    \"raw\": {\n      \"request\": $state.context.request,\n      \"response\": $\n    },\n    \"errors\": $not($isNilOrEmpty($errors)) ? [$errors],\n    \"error\": $not($isNilOrEmpty($errors)),\n    \"request\": $state.context.parameters,\n    \"response\": {\n      \"success\": true\n    }\n  }\n)"
+                },
+                "debug": {
+                  "breakpointEnabled": false
+                },
+                "name": "Transform Response"
+              },
+              "f627176a-d749-4efd-b675-0bb540c38d41": {
+                "id": "f627176a-d749-4efd-b675-0bb540c38d41",
+                "type": "mergeContext",
+                "selected": false,
+                "x": 915,
+                "y": 165,
+                "ports": [
+                  {
+                    "id": "ckney846y003w3b64gxq3loex",
+                    "type": "default",
+                    "x": 907,
+                    "y": 196.5,
+                    "name": "ckney846y003x3b64l40v2gtl",
+                    "parentNode": "f627176a-d749-4efd-b675-0bb540c38d41",
+                    "links": [
+                      "14bdc75e-73fd-43a1-ab3a-c46afa5ce45e"
+                    ],
+                    "in": true
+                  },
+                  {
+                    "id": "ckney846y003y3b64omzs6o7w",
+                    "type": "default",
+                    "x": 1061,
+                    "y": 196.5,
+                    "name": "ckney846y003z3b649nfa9ptf",
+                    "parentNode": "f627176a-d749-4efd-b675-0bb540c38d41",
+                    "links": [
+                      "e1c10a36-1a21-4304-b1ba-308836319f26"
+                    ],
+                    "in": false,
+                    "groupIndex": null,
+                    "groupPath": null,
+                    "fieldLabel": "Output",
+                    "fieldPath": "data.nextNodes"
+                  }
+                ],
+                "data": {
+                  "transform": "(\n  $connection := $state.context.connection;\n  $shipment := $state.context.parameters.shipment;\n  $shipperAccount := $shipment.integratedCarrierConnectionConfiguration.shipperIntegratedCarrierAccount;\n\n  {\n    \"request\": {\n      \"action\": \"POST\",\n      \"data\":'\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<DeleteShipmentRequest xmlns=\"http://fedex.com/ws/ship/v19\">\n  <WebAuthenticationDetail>\n    <UserCredential>\n      <Key>' & $connection.credentials.userCredentials.key & '</Key>\n      <Password>' & $connection.credentials.userCredentials.password & '</Password>\n    </UserCredential>\n  </WebAuthenticationDetail>\n  <ClientDetail>\n    <AccountNumber>' & $shipperAccount.accountNumber & '</AccountNumber>\n    <MeterNumber>' & $shipperAccount.meterNumber & '</MeterNumber>\n    <IntegratorId>MFGx</IntegratorId>\n  </ClientDetail>\n  <Version>\n    <ServiceId>ship</ServiceId>\n    <Major>19</Major>\n    <Intermediate>0</Intermediate>\n    <Minor>0</Minor>\n  </Version>\n  <TrackingId>\n    <TrackingIdType>FEDEX</TrackingIdType>\n    <TrackingNumber>' & $shipment.trackingNumber & '</TrackingNumber>\n  </TrackingId>\n  <DeletionControl>DELETE_ALL_PACKAGES</DeletionControl>\n</DeleteShipmentRequest>'\n    }\n  }\n)",
+                  "nextNodes": [
+                    "4215e8e0-ff66-4e68-b3f5-5db27e65e803"
+                  ]
+                },
+                "debug": {
+                  "breakpointEnabled": false
+                },
+                "name": "Format Requests"
+              },
+              "64bf20d3-cc9d-45cb-a14c-acc97d2bdf81": {
+                "id": "64bf20d3-cc9d-45cb-a14c-acc97d2bdf81",
+                "type": "query",
+                "selected": false,
+                "x": 508,
+                "y": 164.5,
+                "ports": [
+                  {
+                    "id": "ckney847200483b64kyiv209t",
+                    "type": "default",
+                    "x": 500,
+                    "y": 196,
+                    "name": "ckney847200493b64cvw5lird",
+                    "parentNode": "64bf20d3-cc9d-45cb-a14c-acc97d2bdf81",
+                    "links": [
+                      "1b47002b-ddb7-4044-909f-7521b02ac9f3"
+                    ],
+                    "in": true
+                  },
+                  {
+                    "id": "ckney8472004a3b643timy55t",
+                    "type": "default",
+                    "x": 654,
+                    "y": 196,
+                    "name": "ckney8472004b3b64a9rvwwo7",
+                    "parentNode": "64bf20d3-cc9d-45cb-a14c-acc97d2bdf81",
+                    "links": [
+                      "10870652-c100-4b50-9585-cafc75c00619"
+                    ],
+                    "in": false,
+                    "groupIndex": null,
+                    "groupPath": null,
+                    "fieldLabel": "Output",
+                    "fieldPath": "data.nextNodes"
+                  }
+                ],
+                "data": {
+                  "api": "application",
+                  "variablesTransform": "{\n  \"id\": $state.context.parameters.connectionId\n}",
+                  "query": "query getConnection($id: String!){\n  connection(where: { id: {_eq: $id}}) {\n    edges{\n      node{\n        options\n        credentials\n      }\n    }\n  }\n}",
+                  "nextNodes": [
+                    "6efbfda3-c6c2-4d3c-b149-fa72b40ecdf4"
+                  ]
+                },
+                "debug": {
+                  "breakpointEnabled": false
+                },
+                "name": "Get Connection"
+              },
+              "6efbfda3-c6c2-4d3c-b149-fa72b40ecdf4": {
+                "id": "6efbfda3-c6c2-4d3c-b149-fa72b40ecdf4",
+                "type": "mergeContext",
+                "selected": false,
+                "x": 710,
+                "y": 165,
+                "ports": [
+                  {
+                    "id": "ckney8474004k3b64s10guocr",
+                    "type": "default",
+                    "x": 702,
+                    "y": 196.5,
+                    "name": "ckney8474004l3b642y40jbd3",
+                    "parentNode": "6efbfda3-c6c2-4d3c-b149-fa72b40ecdf4",
+                    "links": [
+                      "10870652-c100-4b50-9585-cafc75c00619"
+                    ],
+                    "in": true
+                  },
+                  {
+                    "id": "ckney8474004m3b645uxx8zo6",
+                    "type": "default",
+                    "x": 856,
+                    "y": 196.5,
+                    "name": "ckney8474004n3b64cuufv9i3",
+                    "parentNode": "6efbfda3-c6c2-4d3c-b149-fa72b40ecdf4",
+                    "links": [
+                      "14bdc75e-73fd-43a1-ab3a-c46afa5ce45e"
+                    ],
+                    "in": false,
+                    "groupIndex": null,
+                    "groupPath": null,
+                    "fieldLabel": "Output",
+                    "fieldPath": "data.nextNodes"
+                  }
+                ],
+                "data": {
+                  "transform": "{\n  \"connection\": connection.edges[0].node\n}",
+                  "nextNodes": [
+                    "f627176a-d749-4efd-b675-0bb540c38d41"
+                  ]
+                },
+                "debug": {
+                  "breakpointEnabled": false
+                },
+                "name": "Merge Connection"
+              }
+            }
+          }
+        ],
+        "name": "FedEx Void Shipment",
+        "type": "Integration",
+        "version": "0.0.1",
+        "walkthrough": {}
+      }
+    }
+  ],
+  "description": "Create Latest FedEx Void Shipment Version (8/10)"
+}

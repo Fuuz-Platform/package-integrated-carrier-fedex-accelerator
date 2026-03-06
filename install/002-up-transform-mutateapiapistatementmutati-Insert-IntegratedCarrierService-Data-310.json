@@ -1,0 +1,42 @@
+{
+  "action": {
+    "up": {
+      "transform": "$mutate({\"api\":$api,\"statement\":'mutation($payload:[' & $type & 'CreatePayloadInput!]!){data:create' & $type & '(payload:$payload){id}}',\"variables\":{\"payload\":[$.{\"create\":$}]}}).data.id",
+      "bindings": {
+        "api": "application",
+        "type": "IntegratedCarrierService"
+      }
+    },
+    "down": {
+      "transform": "$mutate({\"api\":$api,\"statement\":'mutation($payload:[' & $type & 'DeletePayloadInput!]!){delete' & $type & '(payload:$payload){id}}',\"variables\":{\"payload\":[$.{\"where\":{\"id\":id}}]}})",
+      "bindings": {
+        "api": "application",
+        "type": "IntegratedCarrierService"
+      }
+    }
+  },
+  "payload": [
+    {
+      "id": "fedexGround",
+      "name": "FedEx Ground",
+      "code": "FEDEX_GROUND",
+      "description": "",
+      "integratedCarrierId": "fedex"
+    },
+    {
+      "id": "fedexStandardOvernight",
+      "name": "FedEx Standard Overnight",
+      "code": "STANDARD_OVERNIGHT",
+      "description": "",
+      "integratedCarrierId": "fedex"
+    },
+    {
+      "id": "fedexSecondDay",
+      "name": "FedEx Second Day",
+      "code": "FEDEX_2_DAY",
+      "description": "",
+      "integratedCarrierId": "fedex"
+    }
+  ],
+  "description": "Insert IntegratedCarrierService Data (3/10)"
+}

@@ -1,0 +1,10 @@
+{
+  "action": {
+    "transform": "[$.(\n  $mutate({\n    \"statement\": 'mutation ($id:ID!) { updateDataFlow(payload:{ update: { active: true }, where: { id: $id } }) { id } }',\n    \"variables\": {\n      \"id\": $\n    }\n  })\n)]",
+    "bindings": {}
+  },
+  "payload": [
+    "fedExVoidShipment"
+  ],
+  "description": "Set FedEx Void Shipment Active Field (2/2)"
+}
