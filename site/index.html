@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Integrated Carrier FedEx Package &mdash; Fuuz Accelerator</title>
+<meta name="description" content="Fuuz accelerator: FedEx carrier integration â€” rate quote, label generation, void shipment">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://accelerators.fuuz.com/package-integrated-carrier-fedex-accelerator/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://accelerators.fuuz.com/package-integrated-carrier-fedex-accelerator/">
+<meta property="og:site_name" content="Fuuz Accelerators">
+<meta property="og:title" content="Integrated Carrier FedEx Package &mdash; Fuuz Accelerator">
+<meta property="og:description" content="Fuuz accelerator: FedEx carrier integration â€” rate quote, label generation, void shipment">
+<link rel="icon" href="assets/appicon-violet.svg">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="prose.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareSourceCode",
+  "name": "Integrated Carrier FedEx Package",
+  "url": "https://accelerators.fuuz.com/package-integrated-carrier-fedex-accelerator/",
+  "description": "Fuuz accelerator: FedEx carrier integration \u00e2\u20ac\u201d rate quote, label generation, void shipment",
+  "codeRepository": "https://github.com/Fuuz-Platform/package-integrated-carrier-fedex-accelerator",
+  "applicationCategory": "BusinessApplication",
+  "runtimePlatform": "Fuuz",
+  "author": {
+    "@type": "Organization",
+    "name": "Fuuz",
+    "url": "https://fuuz.com"
+  }
+}
+</script>
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap">
+    <a class="logo" href="../"><img src="assets/logo-horizontal-on-midnight.svg" alt="Fuuz"></a>
+    <span class="section">Accelerators</span>
+    <nav><a href="#overview">Overview</a><a href="#package-contents">Package Contents</a><a href="#seed-data-installed">Seed Data Installed</a><a href="https://github.com/Fuuz-Platform/package-integrated-carrier-fedex-accelerator">GitHub</a></nav>
+  </div>
+</header>
+<main>
+<div class="wrap hero">
+  <p class="eyebrow">Accelerator &middot; Integration package</p>
+  <h1>Integrated Carrier FedEx <span class="accent">Package</span></h1>
+  <p class="lede">Fuuz accelerator: FedEx carrier integration â€” rate quote, label generation, void shipment</p>
+  <div class="ctas">
+    <a class="cta cta-primary" href="https://github.com/Fuuz-Platform/package-integrated-carrier-fedex-accelerator">Get the package</a>
+    <a class="cta cta-secondary" href="../">All accelerators</a>
+  </div>
+</div>
+<section>
+  <div class="wrap prose">
+<p><strong>Version:</strong> 0.0.2
+<strong>Spec Version:</strong> 2.0.0</p>
+<hr />
+<h2 id="overview">Overview</h2>
+<p>This package adds FedEx carrier support to the Integrated Carrier suite. It seeds FedEx-specific reference data (carrier record, service levels, billing types), installs FedEx-specific data flows for rate quoting and label generation via the FedEx REST API, and registers those flows with the <code>Integrated Carrier Router</code> so they are automatically dispatched when FedEx is selected as the carrier.</p>
+<hr />
+<h2 id="package-contents">Package Contents</h2>
+<pre><code>integrated-carrier-fedex/
+├── manifest.json
+├── package-data.json
+├── install/                     10 install steps
+├── preinstall/                  6 preinstall verification steps
+└── postinstall/                 2 postinstall registration steps
+</code></pre>
+<hr />
+<h2 id="seed-data-installed">Seed Data Installed</h2>
+<h3>IntegratedCarrier</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Name</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fedex</code></td>
+<td>FedEx</td>
+</tr>
+</tbody>
+</table></div>
+<h3>IntegratedCarrierService (FedEx service levels)</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Service</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fedexGround</code></td>
+<td>FedEx Ground</td>
+</tr>
+<tr>
+<td><code>fedexStandardOvernight</code></td>
+<td>FedEx Standard Overnight</td>
+</tr>
+<tr>
+<td><code>fedexSecondDay</code></td>
+<td>FedEx 2Day</td>
+</tr>
+<tr>
+<td>Additional services</td>
+<td>Priority Overnight, First Overnight, Express Saver, Home Delivery (added by install steps)</td>
+</tr>
+</tbody>
+</table></div>
+<h3>IntegratedCarrierBillingType (FedEx billing options)</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Type</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fedexShipper</code></td>
+<td>Shipper (bill to sender account)</td>
+</tr>
+<tr>
+<td><code>fedexReceiver</code></td>
+<td>Receiver (bill to recipient account)</td>
+</tr>
+<tr>
+<td><code>fedexThirdParty</code></td>
+<td>Third Party (bill to a third-party account)</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2 id="installed-flows">Installed Flows</h2>
+<h3>FedEx Rate Quote (<code>Integration</code>)</h3>
+<p>Submits a shipment request to the FedEx Rate API and returns available service rates:
+- Formats the <code>IntegratedCarrierRequest</code> payload into FedEx Rate API request structure
+- Authenticates with FedEx OAuth 2.0 using the configured <code>IntegratedCarrierAccount</code> credentials
+- Calls FedEx REST Rate endpoint
+- Parses response and returns normalized rate options with transit times and pricing
+- Handles FedEx API error codes and maps to user-friendly messages</p>
+<h3>FedEx Label Generation (<code>Integration</code>)</h3>
+<p>Generates a FedEx shipping label and tracking number:
+- Authenticates with FedEx OAuth 2.0
+- Submits shipment to FedEx Ship endpoint with package details, service level, and billing type
+- Returns the label image (ZPL for thermal or PDF for laser), tracking number, and confirmation details
+- Stores the label response and tracking number in <code>IntegratedCarrierRequest</code> for audit and reprint
+- Triggers <code>Integrated Carrier Print Labels Standard</code> flow for label printing</p>
+<h3>FedEx Void Label (<code>Integration</code>)</h3>
+<p>Voids a previously generated FedEx label by tracking number:
+- Calls FedEx Cancel Pickup / Delete Shipment endpoint
+- Updates <code>IntegratedCarrierRequest</code> status to voided
+- Returns void confirmation</p>
+<h3>Supporting flows (7 additional)</h3>
+<p>Authentication token management (FedEx OAuth token caching and refresh), End-of-Day manifest close, tracking status query, and international shipment customs data handling.</p>
+<hr />
+<h2 id="install-process">Install Process</h2>
+<p><strong>Preinstall (6 steps):</strong> Verifies uniqueness of the <code>IntegratedCarrier</code> (FedEx), <code>IntegratedCarrierBillingType</code> (3 records), <code>IntegratedCarrierService</code> (3+ records), and FedEx flow IDs before installing.</p>
+<p><strong>Install (10 steps):</strong> Creates all seed data records and flow headers; creates and deploys flow versions.</p>
+<p><strong>Postinstall (2 steps):</strong>
+1. Creates <code>IntegratedCarrierRequestFlow</code> records linking FedEx + Rate Quote → FedEx Rate Quote flow; FedEx + Label Generation → FedEx Label Generation flow; etc.
+2. Verifies router can resolve the FedEx handler flows</p>
+<hr />
+<h2 id="installation">Installation</h2>
+<ol>
+<li>Install the core suite first: <code>package-integrated-carrier-core-schema-accelerator</code>, <code>package-integrated-carrier-core-flows-accelerator</code>, <code>package-integrated-carrier-core-screens-accelerator</code></li>
+<li>Import this package via Fuuz Package Manager</li>
+<li>Create an <code>IntegratedCarrierAccount</code> record for FedEx with your account number and API credentials</li>
+<li>Create an <code>IntegratedCarrierConnectionConfiguration</code> record pointing to the FedEx REST API endpoint</li>
+<li>Test using the Integrated Carrier Shipment screen with FedEx selected and a valid address</li>
+</ol>
+<hr />
+<h2 id="dependencies">Dependencies</h2>
+<ul>
+<li><strong><code>package-integrated-carrier-core-schema-accelerator</code></strong> — required</li>
+<li><strong><code>package-integrated-carrier-core-flows-accelerator</code></strong> — required</li>
+<li><strong>FedEx Developer Account</strong> with REST API credentials (Client ID + Secret) — <a href="https://developer.fedex.com">FedEx Developer Portal</a></li>
+<li>FedEx Production or Sandbox API credentials</li>
+</ul>
+<hr />
+<h2 id="part-of-the-integrated-carrier-suite">Part of the Integrated Carrier Suite</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Package</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>integrated-carrier-core-schema</code></td>
+<td>Data models</td>
+</tr>
+<tr>
+<td><code>integrated-carrier-core-flows</code></td>
+<td>Router and print flows</td>
+</tr>
+<tr>
+<td><code>integrated-carrier-core-screens</code></td>
+<td>Shipment management screens</td>
+</tr>
+<tr>
+<td><strong>integrated-carrier-fedex</strong> (this)</td>
+<td>FedEx seed data and label flows</td>
+</tr>
+<tr>
+<td><code>integrated-carrier-ups</code></td>
+<td>UPS seed data and label flows</td>
+</tr>
+<tr>
+<td><code>integrated-carrier-addon-plex</code></td>
+<td>Plex ERP integration extension</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<p><em>Built on the <a href="https://fuuz.com">Fuuz Industrial Operations Platform</a></em></p>
+  </div>
+</section>
+</main>
+<footer>
+  <div class="wrap">
+    <p>Fuuz&reg; is an Enterprise Industrial Intelligence Platform.
+      <a href="https://accelerators.fuuz.com/">All accelerators</a> &middot;
+      <a href="https://github.com/Fuuz-Platform/package-integrated-carrier-fedex-accelerator">Source</a> &middot;
+      <a href="https://fuuz.com">fuuz.com</a></p>
+  </div>
+</footer>
+</body>
+</html>
